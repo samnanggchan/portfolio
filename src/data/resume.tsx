@@ -36,6 +36,40 @@ export const DATA = {
     { name: "MongoDB", icon: MongoDB },
     { name: "Docker", icon: Docker },
   ],
+  capabilities: [
+    { name: "Java", category: "Backend" },
+    { name: "Spring Boot", category: "Backend" },
+    { name: "Spring Security", category: "Backend" },
+    { name: "Spring Data JPA", category: "Backend" },
+    { name: "Spring WebFlux", category: "Backend" },
+    { name: "OAuth2", category: "Auth" },
+    { name: "Keycloak", category: "Auth" },
+    { name: "JWT", category: "Auth" },
+    { name: "API Gateway", category: "Architecture" },
+    { name: "Microservices", category: "Architecture" },
+    { name: "Next.js", category: "Frontend" },
+    { name: "React", category: "Frontend" },
+    { name: "TypeScript", category: "Language" },
+    { name: "JavaScript", category: "Language" },
+    { name: "Tailwind CSS", category: "Frontend" },
+    { name: "Shadcn UI", category: "Frontend" },
+    { name: "RTK Query", category: "Frontend" },
+    { name: "Turborepo", category: "Tooling" },
+    { name: "Micro Frontend", category: "Architecture" },
+    { name: "Node.js", category: "Backend" },
+    { name: "Express.js", category: "Backend" },
+    { name: "Python", category: "Language" },
+    { name: "PHP", category: "Language" },
+    { name: "PostgreSQL", category: "Database" },
+    { name: "MySQL", category: "Database" },
+    { name: "MongoDB", category: "Database" },
+    { name: "Redis", category: "Database" },
+    { name: "Docker", category: "DevOps" },
+    { name: "Nginx", category: "DevOps" },
+    { name: "Cloudflare R2", category: "Cloud" },
+    { name: "Vercel", category: "Cloud" },
+    { name: "Git & GitHub", category: "Tooling" },
+  ],
   navbar: [
     { href: "/", icon: HomeIcon, label: "Home" },
     { href: "/blog", icon: NotebookIcon, label: "Blog" },
@@ -79,10 +113,10 @@ export const DATA = {
       location: "Phnom Penh, Cambodia",
       title: "Web Developer",
       logoUrl: "/kvs.png",
-      start: "January 2025",
-      end: "June 2025",
+      start: "2024",
+      end: "2025",
       description:
-      "Designed and developed responsive, mobile-friendly web interfaces using HTML5, CSS3, Bootstrap, JavaScript, jQuery, PHP, and MySQL, Maintained and enhanced legacy systems by adding new features across frontend, backend, and database layers. Developed secure database integrations and optimized application functionality for better performance and usability. Collaborated with stakeholders to deliver reliable and maintainable web solutions."
+        "Designed and developed responsive, mobile-friendly web interfaces using HTML5, CSS3, Bootstrap, JavaScript, jQuery, PHP, and MySQL, Maintained and enhanced legacy systems by adding new features across frontend, backend, and database layers. Developed secure database integrations and optimized application functionality for better performance and usability. Collaborated with stakeholders to deliver reliable and maintainable web solutions."
     },
   ],
   education: [
@@ -91,8 +125,8 @@ export const DATA = {
       href: "https://www.norton-u.com",
       degree: "Computer Science",
       logoUrl: "/norton.png",
-      start: "2022",
-      end: "Present",
+      start: "2023",
+      end: "2026",
     },
     {
       school: "Institute of Science and Technology Advanced Development (ISTAD)",
@@ -103,7 +137,7 @@ export const DATA = {
       end: "2026",
     },
   ],
-projects: [
+  projects: [
     {
       title: "AUTHGATE",
       href: "https://authgate.site/",
@@ -141,10 +175,10 @@ projects: [
     {
       title: "E-LIBRARY NORTON",
       href: "https://elibrary.nortonu.app/",
-      dates: "January 2026 – Present",
+      dates: "January 2026 – June 2026",
       active: true,
       description:
-        "An open-source library platform developed for Norton University, providing centralized access to digital learning resources including eBooks, PDFs, audio, and video content.",
+        "An open-source digital library platform developed for Norton University to provide students, lecturers, and librarians with centralized access to digital learning resources, including eBooks, PDFs, audio, and video materials. The platform offers convenient resource discovery, online access, reading, and downloading while providing administrative tools for managing library content and users.",
       technologies: [
         "Next.js",
         "Turborepo",
@@ -173,11 +207,11 @@ projects: [
     },
     {
       title: "KAVEYCODE",
-      href: "#",
+      href: "https://www.kaveycode.site/",
       dates: "March 2025 – October 2025",
       active: true,
       description:
-        "An online learning platform that provides technology courses, educational resources, and skill development programs for students and professionals through a modern web-based learning experience.",
+        "KaveyCode is an online programming learning platform offering structured courses, Khmer-language tutorials, educational videos, and learning resources to help students develop practical programming skills. It also features an interactive browser-based Code Playground where users can write, run, and practice code directly in their browser without installing additional tools.",
       technologies: [
         "Spring Boot",
         "Spring Security",
@@ -203,12 +237,12 @@ projects: [
       dates: "September 2024 – November 2024",
       active: true,
       description:
-        "A modern movie discovery platform that enables users to search and explore trending movies and TV shows, delivering a seamless entertainment browsing experience.",
+        "A modern movie and TV discovery platform that enables users to search, discover, and explore trending movies and television shows through an intuitive web interface. The platform provides a seamless entertainment browsing experience, helping users discover interesting titles and explore entertainment content in one convenient place.",
       technologies: ["React.js", "React Router", "Tailwind CSS", "TMDB API"],
       links: [
         {
           type: "Website",
-          href: "https://komsan-movie.samnangchan.shop/",
+          href: "https://komsan-movie.vercel.app/",
           icon: <Icons.globe className="size-3" />,
         },
       ],
