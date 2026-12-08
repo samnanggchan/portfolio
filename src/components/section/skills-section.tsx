@@ -35,18 +35,13 @@ import {
 } from "@/components/ui/svgs/stack-icons";
 import { DATA } from "@/data/resume";
 
-const EXTRA_FRAMEWORKS = [
-  "Tailwind CSS",
-  "Redis",
-  "Keycloak",
-  "OAuth2",
-  "Nginx",
-  "Turborepo",
-] as const;
-
 export default function SkillsSection() {
   const { resolvedTheme } = useTheme();
   const isDark = resolvedTheme === "dark";
+  const skillsWithIcons = useMemo(
+    () => DATA.skills.filter((skill) => Boolean(skill.icon)),
+    []
+  );
 
   const cloudIcons = useMemo(() => {
     const monoColor = isDark ? "#F4F4F5" : "#18181B";
@@ -113,31 +108,23 @@ export default function SkillsSection() {
           </p>
 
           <div className="flex flex-wrap gap-2">
-            {DATA.skills.map((skill, id) => (
-              <BlurFade key={skill.name} delay={0.03 * id}>
-                <div className="flex h-8 w-fit items-center gap-2 rounded-xl border border-border bg-background px-3 ring-2 ring-border/20">
-                  {skill.icon && (
-                    <skill.icon className="size-4 overflow-hidden rounded object-contain" />
-                  )}
-                  <span className="text-sm font-medium text-foreground">
-                    {skill.name}
-                  </span>
-                </div>
-              </BlurFade>
-            ))}
+            {skillsWithIcons.map((skill, id) => {
+              const SkillIcon =
+                skill.name === "Next.js" && isDark
+                  ? NextjsIconLight
+                  : skill.icon;
 
-            {EXTRA_FRAMEWORKS.map((name, idx) => (
-              <BlurFade
-                key={name}
-                delay={0.03 * (DATA.skills.length + idx)}
-              >
-                <div className="flex h-8 w-fit items-center rounded-xl border border-border bg-muted/40 px-3">
-                  <span className="text-xs font-medium text-muted-foreground">
-                    {name}
-                  </span>
-                </div>
-              </BlurFade>
-            ))}
+              return (
+                <BlurFade key={skill.name} delay={0.03 * id}>
+                  <div className="flex h-8 w-fit items-center gap-2 rounded-xl border border-border bg-background px-3 ring-2 ring-border/20">
+                    <SkillIcon className="size-4 shrink-0 overflow-hidden rounded object-contain" />
+                    <span className="text-sm font-medium text-foreground">
+                      {skill.name}
+                    </span>
+                  </div>
+                </BlurFade>
+              );
+            })}
           </div>
         </div>
 

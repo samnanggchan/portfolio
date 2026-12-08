@@ -9,17 +9,25 @@ import { Nodejs } from "@/components/ui/svgs/nodejs";
 import { Postgresql } from "@/components/ui/svgs/postgresql";
 import { Python } from "@/components/ui/svgs/python";
 import { SpringBoot } from "@/components/ui/svgs/springBoot";
+import {
+  KeycloakIcon,
+  NginxIcon,
+  RedisIcon,
+  TailwindCss,
+  TurborepoIcon,
+} from "@/components/ui/svgs/stack-icons";
 import { Typescript } from "@/components/ui/svgs/typescript";
 import { HomeIcon, NotebookIcon } from "lucide-react";
 
 export const DATA = {
   name: "Samnang Chan",
   initials: "SC",
-  url: "https://www.samnangchan.shop/",
+  url: "https://www.samnangchan.me/",
   location: "Phnom Penh, Cambodia",
   locationLink: "https://www.google.com/maps/place/Phnom+Penh,+Cambodia",
   description:
-    "Software Engineer specializing in application development and distributed systems, with expertise in Java, Spring Boot, and modern web technologies. Experienced in building scalable, secure, and high-performance applications, with a focus on microservices architecture.", summary:
+    "Software Engineer specializing in application development and distributed systems, with expertise in Java, Spring Boot, and modern web technologies. Experienced in building scalable, secure, and high-performance applications, with a focus on microservices architecture.",
+  summary:
     "I am a software engineer dedicated to building high-performance, secure digital solutions. Currently, I am expanding my skills in full-stack development and distributed architectures through hands-on project engineering and specialized training in advanced system design.",
   avatarUrl: "/me.png",
   skills: [
@@ -35,6 +43,11 @@ export const DATA = {
     { name: "MySQL", icon: Mysql },
     { name: "MongoDB", icon: MongoDB },
     { name: "Docker", icon: Docker },
+    { name: "Keycloak", icon: KeycloakIcon },
+    { name: "Tailwind CSS", icon: TailwindCss },
+    { name: "Redis", icon: RedisIcon },
+    { name: "Nginx", icon: NginxIcon },
+    { name: "Turborepo", icon: TurborepoIcon },
   ],
   capabilities: [
     { name: "Java", category: "Backend" },
@@ -75,8 +88,8 @@ export const DATA = {
     { href: "/blog", icon: NotebookIcon, label: "Blog" },
   ],
   contact: {
-    email: "hello@example.com",
-    tel: "+123456789",
+    email: "samnanggchan@gamil.com",
+    tel: "+8558188255",
     social: {
       GitHub: {
         name: "GitHub",
@@ -116,7 +129,7 @@ export const DATA = {
       start: "2024",
       end: "2025",
       description:
-        "Designed and developed responsive, mobile-friendly web interfaces using HTML5, CSS3, Bootstrap, JavaScript, jQuery, PHP, and MySQL, Maintained and enhanced legacy systems by adding new features across frontend, backend, and database layers. Developed secure database integrations and optimized application functionality for better performance and usability. Collaborated with stakeholders to deliver reliable and maintainable web solutions."
+        "Designed and developed responsive, mobile-friendly web interfaces using HTML5, CSS3, Bootstrap, JavaScript, jQuery, PHP, and MySQL, Maintained and enhanced legacy systems by adding new features across frontend, backend, and database layers. Developed secure database integrations and optimized application functionality for better performance and usability. Collaborated with stakeholders to deliver reliable and maintainable web solutions.",
     },
   ],
   education: [
@@ -129,9 +142,10 @@ export const DATA = {
       end: "2026",
     },
     {
-      school: "Institute of Science and Technology Advanced Development (ISTAD)",
-      href: "https://app.istad.co",
-      degree: "Full-Stack Development and Microservices Course",
+      school:
+        "Institute of Science and Technology Advanced Development (ISTAD)",
+      href: "https://www.istad.co/",
+      degree: "Full-Stack Development and Spring Microservices Course",
       logoUrl: "/istad.jpg",
       start: "2025",
       end: "2026",
@@ -170,7 +184,7 @@ export const DATA = {
         },
       ],
       image: "authgate.png",
-      video: "",
+      video: "authgate-demo.mp4",
     },
     {
       title: "E-LIBRARY NORTON",
@@ -203,7 +217,7 @@ export const DATA = {
         },
       ],
       image: "elibrary.png",
-      video: "",
+      video: "elibrary-demo.mp4",
     },
     {
       title: "KAVEYCODE",
@@ -227,13 +241,19 @@ export const DATA = {
         "Shadcn",
         "RTK Query",
       ],
-      links: [],
+      links: [
+        {
+          type: "Website",
+          href: "https://www.kaveycode.site/",
+          icon: <Icons.globe className="size-3" />,
+        },
+      ],
       image: "kaveycode.png",
-      video: "",
+      video: "kaveycode-demo.mp4",
     },
     {
       title: "KOMSAN-MOVIE",
-      href: "https://komsan-movie.samnangchan.shop/",
+      href: "https://komsan-movie.vercel.app/",
       dates: "September 2024 – November 2024",
       active: true,
       description:
@@ -247,7 +267,7 @@ export const DATA = {
         },
       ],
       image: "komsan-movie.png",
-      video: "",
+      video: "Kosan-movie-demo.mp4",
     },
   ],
   hackathons: [

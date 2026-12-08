@@ -64,9 +64,12 @@ export function IconCloud({
     getReducedMotionServerSnapshot
   );
   const effectivePaused = isPaused || prefersReducedMotion;
-  const [lastMousePos, setLastMousePos] = useState({ x: 0, y: 0 });
-  const [mousePos, setMousePos] = useState({ x: size / 2, y: size / 2 });
-  const [targetRotation, setTargetRotation] = useState<{
+  const isDraggingRef = useRef(false);
+  const isHoveringRef = useRef(false);
+  const lastDragPosRef = useRef({ x: 0, y: 0 });
+  const mousePosRef = useRef({ x: size / 2, y: size / 2 });
+  const velocityRef = useRef({ x: 0.12, y: 0.48 });
+  const targetRotationRef = useRef<{
     x: number;
     y: number;
     startX: number;
@@ -76,6 +79,7 @@ export function IconCloud({
     duration: number;
   } | null>(null);
   const animationFrameRef = useRef<number>(0);
+  const startLoopRef = useRef<() => void>(() => {});
   const rotationRef = useRef({ x: 0.25, y: 0.4 });
   const iconCanvasesRef = useRef<HTMLCanvasElement[]>([]);
   const imagesLoadedRef = useRef<boolean[]>([]);
@@ -87,7 +91,7 @@ export function IconCloud({
     const items = icons ?? images ?? [];
     imagesLoadedRef.current = new Array(items.length).fill(false);
 
-    const iconResolution = 80; // 2x offscreen resolution for crisp rendering
+    const iconResolution = 128; // HiDPI offscreen resolution for crisp rendering
     const newIconCanvases = items.map((item, index) => {
       const offscreen = document.createElement("canvas");
       offscreen.width = iconResolution;
@@ -173,11 +177,10 @@ export function IconCloud({
     const canvas = canvasRef.current;
     if (!canvas) return { x: size / 2, y: size / 2 };
     const rect = canvas.getBoundingClientRect();
-    const scaleX = canvas.width / rect.width;
-    const scaleY = canvas.height / rect.height;
+    if (!rect.width || !rect.height) return { x: size / 2, y: size / 2 };
     return {
-      x: (clientX - rect.left) * scaleX,
-      y: (clientY - rect.top) * scaleY,
+      x: ((clientX - rect.left) / rect.width) * size,
+      y: ((clientY - rect.top) / rect.height) * size,
     };
   };
 
@@ -197,8 +200,8 @@ export function IconCloud({
       const rotatedZ = icon.x * sinY + icon.z * cosY;
       const rotatedY = icon.y * cosX + rotatedZ * sinX;
 
-      const screenX = canvas.width / 2 + rotatedX;
-      const screenY = canvas.height / 2 + rotatedY;
+      const screenX = size / 2 + rotatedX;
+      const screenY = size / 2 + rotatedY;
 
       const scale = (rotatedZ + 200) / 300;
       const radius = 20 * scale;
@@ -220,7 +223,7 @@ export function IconCloud({
 
         const duration = Math.min(2000, Math.max(800, distance * 1000));
 
-        setTargetRotation({
+        targetRotationRef.current = {
           x: targetX,
           y: targetY,
           startX: currentX,
@@ -228,30 +231,44 @@ export function IconCloud({
           distance,
           startTime: performance.now(),
           duration,
-        });
+        };
+        startLoopRef.current();
         return;
       }
     }
 
+    targetRotationRef.current = null;
     e.currentTarget.setPointerCapture(e.pointerId);
+    isDraggingRef.current = true;
     setIsDragging(true);
-    setLastMousePos({ x: e.clientX, y: e.clientY });
+    lastDragPosRef.current = { x: e.clientX, y: e.clientY };
+    startLoopRef.current();
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const coords = getCanvasCoordinates(e.clientX, e.clientY);
-    setMousePos(coords);
+    mousePosRef.current = coords;
+    isHoveringRef.current = true;
 
-    if (isDragging) {
-      const deltaX = e.clientX - lastMousePos.x;
-      const deltaY = e.clientY - lastMousePos.y;
+    if (isDraggingRef.current) {
+      const deltaX = e.clientX - lastDragPosRef.current.x;
+      const deltaY = e.clientY - lastDragPosRef.current.y;
+
+      const stepX = deltaY * 0.004;
+      const stepY = deltaX * 0.004;
 
       rotationRef.current = {
-        x: rotationRef.current.x + deltaY * 0.003,
-        y: rotationRef.current.y + deltaX * 0.003,
+        x: rotationRef.current.x + stepX,
+        y: rotationRef.current.y + stepY,
       };
 
-      setLastMousePos({ x: e.clientX, y: e.clientY });
+      // Preserve drag momentum for a smooth release
+      velocityRef.current = {
+        x: Math.max(-2.5, Math.min(2.5, stepX * 30)),
+        y: Math.max(-2.5, Math.min(2.5, stepY * 30)),
+      };
+
+      lastDragPosRef.current = { x: e.clientX, y: e.clientY };
     }
   };
 
@@ -259,7 +276,13 @@ export function IconCloud({
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
+    isDraggingRef.current = false;
     setIsDragging(false);
+  };
+
+  const handlePointerLeave = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    isHoveringRef.current = false;
+    handlePointerUp(e);
   };
 
   // Animation and rendering
@@ -268,38 +291,68 @@ export function IconCloud({
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx) return;
 
-    const animate = () => {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const backingSize = Math.round(size * dpr);
+    if (canvas.width !== backingSize || canvas.height !== backingSize) {
+      canvas.width = backingSize;
+      canvas.height = backingSize;
+    }
 
-      const centerX = canvas.width / 2;
-      const centerY = canvas.height / 2;
-      const maxDistance = Math.sqrt(centerX * centerX + centerY * centerY);
-      const dx = mousePos.x - centerX;
-      const dy = mousePos.y - centerY;
-      const distance = Math.sqrt(dx * dx + dy * dy);
-      const speed = 0.002 + (distance / maxDistance) * 0.008;
+    let lastTime = performance.now();
 
-      if (targetRotation) {
-        const elapsed = performance.now() - targetRotation.startTime;
-        const progress = Math.min(1, elapsed / targetRotation.duration);
+    const animate = (now: number) => {
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+      lastTime = now;
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, size, size);
+
+      const halfSize = size / 2;
+      const activeTarget = targetRotationRef.current;
+
+      if (activeTarget) {
+        const elapsed = now - activeTarget.startTime;
+        const progress = Math.min(1, elapsed / activeTarget.duration);
         const easedProgress = easeOutCubic(progress);
 
         rotationRef.current = {
           x:
-            targetRotation.startX +
-            (targetRotation.x - targetRotation.startX) * easedProgress,
+            activeTarget.startX +
+            (activeTarget.x - activeTarget.startX) * easedProgress,
           y:
-            targetRotation.startY +
-            (targetRotation.y - targetRotation.startY) * easedProgress,
+            activeTarget.startY +
+            (activeTarget.y - activeTarget.startY) * easedProgress,
         };
 
         if (progress >= 1) {
-          setTargetRotation(null);
+          targetRotationRef.current = null;
         }
-      } else if (!isDragging && !effectivePaused) {
+      } else if (!isDraggingRef.current && !effectivePaused) {
+        let targetVx = 0.12;
+        let targetVy = 0.48;
+
+        if (isHoveringRef.current) {
+          const nx = Math.max(
+            -1,
+            Math.min(1, (mousePosRef.current.x - halfSize) / halfSize)
+          );
+          const ny = Math.max(
+            -1,
+            Math.min(1, (mousePosRef.current.y - halfSize) / halfSize)
+          );
+          targetVx = ny * 0.9;
+          targetVy = nx * 1.1;
+        }
+
+        const blend = 1 - Math.exp(-5 * dt);
+        velocityRef.current = {
+          x: velocityRef.current.x + (targetVx - velocityRef.current.x) * blend,
+          y: velocityRef.current.y + (targetVy - velocityRef.current.y) * blend,
+        };
+
         rotationRef.current = {
-          x: rotationRef.current.x + (dy / canvas.height) * speed,
-          y: rotationRef.current.y + (dx / canvas.width) * speed,
+          x: rotationRef.current.x + velocityRef.current.x * dt,
+          y: rotationRef.current.y + velocityRef.current.y * dt,
         };
       }
 
@@ -323,10 +376,7 @@ export function IconCloud({
         const opacity = Math.max(0.22, Math.min(1, (rotatedZ + 140) / 200));
 
         ctx.save();
-        ctx.translate(
-          canvas.width / 2 + rotatedX,
-          canvas.height / 2 + rotatedY
-        );
+        ctx.translate(halfSize + rotatedX, halfSize + rotatedY);
         ctx.scale(scale, scale);
         ctx.globalAlpha = opacity;
 
@@ -354,31 +404,34 @@ export function IconCloud({
         !imagesLoadedRef.current.every((loaded) => loaded);
       const shouldContinue =
         !effectivePaused ||
-        isDragging ||
-        targetRotation !== null ||
+        isDraggingRef.current ||
+        targetRotationRef.current !== null ||
         hasPendingAssets;
 
       if (shouldContinue) {
         animationFrameRef.current = requestAnimationFrame(animate);
+      } else {
+        animationFrameRef.current = 0;
       }
     };
 
-    animate();
+    startLoopRef.current = () => {
+      if (!animationFrameRef.current) {
+        lastTime = performance.now();
+        animationFrameRef.current = requestAnimationFrame(animate);
+      }
+    };
+
+    animationFrameRef.current = requestAnimationFrame(animate);
 
     return () => {
+      startLoopRef.current = () => {};
       if (animationFrameRef.current) {
         cancelAnimationFrame(animationFrameRef.current);
+        animationFrameRef.current = 0;
       }
     };
-  }, [
-    icons,
-    images,
-    iconPositions,
-    isDragging,
-    effectivePaused,
-    mousePos,
-    targetRotation,
-  ]);
+  }, [icons, images, iconPositions, effectivePaused, size]);
 
   return (
     <div className={cn("relative inline-block", className)}>
@@ -386,11 +439,12 @@ export function IconCloud({
         ref={canvasRef}
         width={size}
         height={size}
+        style={{ width: size, height: size }}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
-        onPointerLeave={handlePointerUp}
+        onPointerLeave={handlePointerLeave}
         className="max-w-full h-auto touch-none cursor-grab active:cursor-grabbing rounded-xl"
         aria-label="Interactive 3D Icon Cloud"
         role="img"
