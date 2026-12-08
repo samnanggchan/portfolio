@@ -1,0 +1,113 @@
+---
+title: "Change Data Capture (CDC) with Debezium and Apache Kafka"
+publishedAt: "2026-08-02"
+updatedAt: "2026-08-02"
+author: "Samnang Chan"
+summary: "Stream database row changes reliably using PostgreSQL logical replication, Debezium Kafka Connect, Schema Registry, and the Transactional Outbox pattern."
+image: "/blog/cdc-debezium-kafka-architecture.jpg"
+category: "Distributed Systems"
+tags: ["CDC", "Debezium", "Apache Kafka", "PostgreSQL", "Outbox Pattern", "Microservices"]
+difficulty: "Advanced"
+readingTime: "9 min read"
+series: "Spring Microservices Architecture"
+seriesOrder: 6
+relatedSlugs:
+  - "event-driven-architecture-spring-boot-kafka"
+  - "understanding-spring-boot-microservices"
+  - "clean-architecture-and-ddd"
+---
+
+A classic distributed-systems bug is the **dual-write problem**: a service saves an order to PostgreSQL and then tries to publish a Kafka event. If the app crashes or the network blips between those two lines of code, the database has the order, but downstream microservices never hear about it. **Change Data Capture (CDC)** with **Debezium** eliminates dual writes by turning the database's own write-ahead log (WAL) into a reliable event stream.
+
+<MediaContainer
+  src="/blog/cdc-debezium-kafka-architecture.jpg"
+  alt="CDC Architecture showing PostgreSQL WAL logical replication slot feeding a Debezium Kafka Connect worker, registering schemas, and publishing CDC events to Kafka topics consumed by search, analytics, and cache apps"
+  fit="contain"
+  caption="Debezium tails PostgreSQL's logical WAL slot—zero polling queries and guaranteed ordering per transaction."
+/>
+
+## How Debezium Works with PostgreSQL
+
+1. Enable logical replication on PostgreSQL (`wal_level = logical`).
+2. Debezium runs inside **Kafka Connect**, opens a PostgreSQL **replication slot**, and streams committed `INSERT`, `UPDATE`, and `DELETE` records.
+3. Events are serialized (JSON or Avro/Protobuf with **Schema Registry**) and pushed to Kafka topics such as `cdc.public.outbox_events`.
+4. Downstream search indexes (Elasticsearch), caches (Redis), and read-model projections stay eventually consistent without coupling to the write service.
+
+## Combining CDC with the Transactional Outbox Pattern
+
+Exposing raw internal table schemas directly to other microservices couples consumers to your private columns. The **Outbox Pattern** solves this cleanly:
+
+1. Inside the **same ACID database transaction** as your business change, write an event row to an `outbox_events` table.
+2. Configure Debezium to stream **only** `outbox_events` (using Debezium's `EventRouter` Single Message Transform) to clean domain topics.
+
+```sql title="V1__create_outbox_table.sql"
+CREATE TABLE outbox_events (
+    id              UUID PRIMARY KEY,
+    aggregate_type  VARCHAR(100) NOT NULL,
+    aggregate_id    VARCHAR(100) NOT NULL,
+    event_type      VARCHAR(100) NOT NULL,
+    payload         JSONB NOT NULL,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+```
+
+```java title="OrderCheckoutService.java"
+@Service
+@RequiredArgsConstructor
+public class OrderCheckoutService {
+
+    private final OrderRepository orderRepository;
+    private final OutboxRepository outboxRepository;
+    private final ObjectMapper objectMapper;
+
+    @Transactional
+    public Order confirmOrder(Order order) {
+        order.confirm();
+        Order saved = orderRepository.save(order);
+
+        OutboxEvent outbox = OutboxEvent.builder()
+            .id(UUID.randomUUID())
+            .aggregateType("Order")
+            .aggregateId(saved.getId().toString())
+            .eventType("OrderConfirmed")
+            .payload(objectMapper.writeValueAsString(OrderConfirmedPayload.from(saved)))
+            .build();
+
+        outboxRepository.save(outbox);
+        return saved;
+    }
+}
+```
+
+## Debezium Connector Configuration
+
+Register the PostgreSQL connector with Kafka Connect using `EventRouter` so Debezium publishes directly to `outbox.event.Order` keyed by `aggregate_id`:
+
+```json title="debezium-postgres-outbox.json"
+{
+  "name": "orders-outbox-connector",
+  "config": {
+    "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
+    "database.hostname": "postgres-orders",
+    "database.port": "5432",
+    "database.user": "debezium",
+    "database.password": "secret",
+    "database.dbname": "orders_db",
+    "topic.prefix": "orders",
+    "table.include.list": "public.outbox_events",
+    "plugin.name": "pgoutput",
+    "slot.name": "debezium_orders_slot",
+    "transforms": "outbox",
+    "transforms.outbox.type": "io.debezium.transforms.outbox.EventRouter",
+    "transforms.outbox.table.field.event.key": "aggregate_id",
+    "transforms.outbox.table.field.event.type": "event_type",
+    "transforms.outbox.route.topic.replacement": "outbox.event.${routedByValue}"
+  }
+}
+```
+
+## Operational Watchouts in Production
+
+- **Replication slot disk growth**: If Kafka Connect stays down for days, PostgreSQL retains WAL files for the inactive slot. Monitor `pg_replication_slots` and set `max_slot_wal_keep_size`.
+- **Idempotency still applies**: Debezium guarantees at-least-once delivery. Consumers must still deduplicate by `id` (event UUID).
+- **Schema evolution**: Pair Debezium with Schema Registry (`BACKWARD` compatibility) so adding optional fields never breaks downstream services.

@@ -5,30 +5,45 @@ import { z } from "zod";
 import { remarkCodeMeta } from "./src/lib/remark-code-meta";
 
 const posts = defineCollection({
-    name: "posts",
-    directory: "content",
-    include: "**/*.mdx",
-    schema: z.object({
-        title: z.string(),
-        publishedAt: z.string(),
-        updatedAt: z.string().optional(),
-        author: z.string().optional(),
-        summary: z.string(),
-        image: z.string().optional(),
-        content: z.string(),
-    }),
-    transform: async (document, context) => {
-        const mdx = await compileMDX(context, document, {
-            remarkPlugins: [remarkGfm, remarkCodeMeta],
-        });
-        return {
-        ...document,
-            mdx,
-        };
-    },
+  name: "posts",
+  directory: "content",
+  include: "**/*.mdx",
+  schema: z.object({
+    title: z.string(),
+    publishedAt: z.string(),
+    updatedAt: z.string().optional(),
+    author: z.string().optional(),
+    summary: z.string(),
+    image: z.string().optional(),
+    category: z.string().default("Engineering"),
+    tags: z.array(z.string()).default([]),
+    difficulty: z
+      .enum(["Beginner", "Intermediate", "Advanced"])
+      .default("Intermediate"),
+    readingTime: z.string().optional(),
+    series: z.string().optional(),
+    seriesOrder: z.number().optional(),
+    relatedSlugs: z.array(z.string()).default([]),
+    content: z.string(),
+  }),
+  transform: async (document, context) => {
+    const mdx = await compileMDX(context, document, {
+      remarkPlugins: [remarkGfm, remarkCodeMeta],
+    });
+    const words = document.content
+      .replace(/```[\s\S]*?```/g, " ")
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean).length;
+    const minutes = Math.max(1, Math.ceil(words / 200));
+    return {
+      ...document,
+      readingTime: document.readingTime ?? `${minutes} min read`,
+      mdx,
+    };
+  },
 });
 
 export default defineConfig({
-    collections: [posts],
+  collections: [posts],
 });
-

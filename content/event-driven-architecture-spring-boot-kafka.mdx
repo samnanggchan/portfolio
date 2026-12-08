@@ -1,0 +1,128 @@
+---
+title: "Event-Driven Architecture with Spring Boot and Apache Kafka"
+publishedAt: "2026-05-24"
+updatedAt: "2026-05-24"
+author: "Samnang Chan"
+summary: "Build decoupled microservices with Apache Kafka: producers, consumer groups, topic partitioning, asynchronous workflows, and the Saga pattern for distributed transactions."
+image: "/blog/kafka-event-driven-architecture.jpg"
+category: "Distributed Systems"
+tags: ["Apache Kafka", "Spring Boot", "Event-Driven", "Saga Pattern", "Messaging"]
+difficulty: "Intermediate"
+readingTime: "9 min read"
+series: "Spring Microservices Architecture"
+seriesOrder: 3
+relatedSlugs:
+  - "understanding-spring-boot-microservices"
+  - "change-data-capture-with-kafka"
+  - "building-resilient-distributed-systems"
+---
+
+Synchronous REST chains create **temporal coupling**: if the Notification or Inventory service slows down during checkout, the Order service blocks waiting for an HTTP response. Switching cross-domain workflows to **Apache Kafka** lets producers publish immutable facts while consumers process them asynchronously at their own pace.
+
+<MediaContainer
+  src="/blog/kafka-event-driven-architecture.jpg"
+  alt="Event-driven architecture showing a Kafka Producer publishing to a Kafka Broker topic split into partitions and read by Kafka Consumers"
+  fit="contain"
+  caption="Kafka topic partitioning enables parallel consumption while preserving message order per partition key."
+/>
+
+## Core Kafka Concepts in 60 Seconds
+
+- **Topic & Partitions**: A topic (e.g., `order.events`) is split into ordered, append-only partitions. Messages sharing the same **partition key** (like `orderId`) always land in the same partition, guaranteeing per-order sequence.
+- **Producer**: Publishes events with key, payload, headers, and `acks=all` for durability.
+- **Consumer Group**: Multiple instances of a service share a `group.id`; Kafka assigns each partition to at most one consumer in that group for horizontal scaling.
+
+## Publishing Domain Events with Spring Kafka
+
+Use Java `record` types for immutable, schema-clean event contracts:
+
+```java title="OrderPlacedEvent.java"
+public record OrderPlacedEvent(
+    String eventId,
+    String orderId,
+    String customerId,
+    BigDecimal totalAmount,
+    Instant occurredAt
+) {}
+```
+
+```java title="OrderEventProducer.java"
+@Service
+@RequiredArgsConstructor
+public class OrderEventProducer {
+
+    private final KafkaTemplate<String, OrderPlacedEvent> kafkaTemplate;
+
+    public CompletableFuture<SendResult<String, OrderPlacedEvent>> publishOrderPlaced(
+        OrderPlacedEvent event
+    ) {
+        // Key by orderId so all lifecycle events for one order stay strictly ordered
+        return kafkaTemplate.send("order.placed.v1", event.orderId(), event);
+    }
+}
+```
+
+Configure idempotent producers and manual consumer acknowledgment so transient failures never silently drop events:
+
+```yaml title="application.yml"
+spring:
+  kafka:
+    bootstrap-servers: kafka:9092
+    producer:
+      acks: all
+      retries: 3
+      properties:
+        enable.idempotence: true
+    consumer:
+      group-id: inventory-service
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+```
+
+## Idempotent Consumers & Dead-Letter Topics (DLT)
+
+In distributed messaging, **at-least-once delivery** means a consumer may receive the same event twice after a rebalance or retry. Always make consumers **idempotent** (track processed `eventId`s in the service's local database) and route poison messages to a Dead-Letter Topic instead of blocking the partition forever.
+
+```java title="InventoryEventConsumer.java"
+@Component
+@RequiredArgsConstructor
+public class InventoryEventConsumer {
+
+    private final InventoryService inventoryService;
+
+    @RetryableTopic(
+        attempts = "3",
+        backoff = @Backoff(delay = 1000, multiplier = 2.0),
+        dltStrategy = DltStrategy.FAIL_ON_ERROR
+    )
+    @KafkaListener(topics = "order.placed.v1", groupId = "inventory-service")
+    public void onOrderPlaced(OrderPlacedEvent event) {
+        inventoryService.reserveStockIfNotProcessed(event);
+    }
+}
+```
+
+## Distributed Transactions & the Saga Pattern
+
+With database-per-service, two-phase commit (2PC) does not scale across microservices. Instead, coordinate multi-step business transactions using a **Saga**—a sequence of local transactions paired with compensating actions if a later step fails.
+
+```text
+1. Order Service   ──(OrderPlaced)──►  2. Payment Service
+   [PENDING]                              │
+      ▲                                   ├── Success ──► 3. Inventory Service (Reserve)
+      │                                   │
+      └──(PaymentFailed: Compensate)──────┴── Failure ──► Order marked CANCELLED
+```
+
+- **Choreography Saga**: Services react directly to domain events (`OrderPlaced` → `PaymentCharged` → `StockReserved`). Simple for 2–4 steps.
+- **Orchestration Saga**: A dedicated coordinator commands each step explicitly. Better when workflows branch across 5+ services and need centralized visibility.
+
+## Choosing Between REST/WebClient and Kafka
+
+| Use Case | Preferred Mechanism |
+|----------|---------------------|
+| Client needs an immediate query result (e.g., `GET /orders/123`) | Synchronous REST / `WebClient` |
+| Side effects after state change (email, billing, analytics, search index) | **Kafka Event** |
+| Multi-service workflow requiring fault-tolerant eventual consistency | **Kafka + Saga + Outbox** |
+
+In **Part 4**, we cover how to make synchronous calls resilient with **Resilience4j** and observe distributed requests with **Micrometer, Prometheus, Grafana, and OpenTelemetry**.

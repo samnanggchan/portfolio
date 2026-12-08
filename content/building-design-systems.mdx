@@ -1,79 +1,74 @@
 ---
-title: "Building Scalable Design Systems with React and Tailwind"
+title: "Building Scalable Design Systems with React 19 and Tailwind v4"
 publishedAt: "2024-12-01"
-updatedAt: "2024-12-01"
-author: "John Doe"
-summary: "A comprehensive guide to creating maintainable design systems that scale with your team and product."
+updatedAt: "2026-12-08"
+author: "Samnang Chan"
+summary: "Create maintainable UI systems in Turborepo monorepos using Tailwind CSS v4 @theme tokens, React 19 primitives, CVA variants, and semantic versioning."
 image: "https://images.unsplash.com/photo-1558655146-9f40138edfeb?w=800&h=192&fit=crop"
+category: "Frontend"
+tags: ["Design Systems", "React 19", "Tailwind CSS", "Turborepo", "Shadcn UI"]
+difficulty: "Beginner"
+readingTime: "6 min read"
+relatedSlugs:
+  - "nextjs-performance-tips"
+  - "typescript-best-practices"
+  - "testing-react-apps"
 ---
 
-Design systems are the backbone of consistent user interfaces. Here's how to build one that scales.
+When a product grows into multiple Next.js apps—such as a public portal, an admin console, and a developer dashboard in a **Turborepo** monorepo—copy-pasting UI components quickly creates visual drift. A lightweight design system keeps every zone consistent.
 
-## Why Design Systems Matter
-
-A well-crafted design system provides:
-
-- **Consistency** across all products
-- **Faster development** with reusable components
-- **Better collaboration** between designers and developers
-- **Reduced technical debt** over time
-
-## Core Principles
-
-### 1. Start with Tokens
-
-Design tokens are the atomic values of your system:
-
-```typescript title="tokens.ts"
-export const tokens = {
-  colors: {
-    primary: {
-      50: '#eff6ff',
-      500: '#3b82f6',
-      900: '#1e3a8a',
-    },
-    neutral: {
-      0: '#ffffff',
-      100: '#f5f5f5',
-      900: '#171717',
-    },
-  },
-  spacing: {
-    xs: '0.25rem',
-    sm: '0.5rem',
-    md: '1rem',
-    lg: '1.5rem',
-    xl: '2rem',
-  },
-  radii: {
-    sm: '0.25rem',
-    md: '0.5rem',
-    lg: '1rem',
-    full: '9999px',
-  },
-} as const;
+```text
+Turborepo Monorepo
+├── packages/ui        (Tailwind v4 @theme tokens + CVA primitives)
+├── apps/web           (Public portal)
+└── apps/admin         (Operations & tenant console)
 ```
 
-### 2. Build Primitive Components
+## 1. Define Semantic Tokens in Tailwind CSS v4
 
-Start with the basics:
+Instead of hardcoding hex colors across components, declare CSS variables mapped into Tailwind v4's `@theme inline` block so light and dark themes switch cleanly:
+
+```css title="globals.css"
+@import "tailwindcss";
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-primary: var(--primary);
+  --color-border: var(--border);
+  --radius-lg: var(--radius);
+}
+
+:root {
+  --radius: 0.625rem;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --border: oklch(0.922 0 0);
+}
+```
+
+## 2. Build Accessible Primitive Components
+
+Combine `class-variance-authority` (CVA) with `tailwind-merge` so variants stay strongly typed and overridable:
 
 ```tsx title="Button.tsx"
 import { cva, type VariantProps } from "class-variance-authority";
+import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center rounded-md font-medium transition-colors",
+  "inline-flex items-center justify-center rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
   {
     variants: {
       variant: {
-        primary: "bg-primary text-white hover:bg-primary/90",
+        primary: "bg-primary text-primary-foreground hover:bg-primary/90",
         secondary: "bg-secondary text-secondary-foreground hover:bg-secondary/80",
         ghost: "hover:bg-accent hover:text-accent-foreground",
       },
       size: {
-        sm: "h-8 px-3 text-sm",
-        md: "h-10 px-4",
-        lg: "h-12 px-6 text-lg",
+        sm: "h-8 px-3",
+        md: "h-9 px-4",
+        lg: "h-10 px-6",
       },
     },
     defaultVariants: {
@@ -89,58 +84,34 @@ interface ButtonProps
 
 export function Button({ variant, size, className, ...props }: ButtonProps) {
   return (
-    <button className={buttonVariants({ variant, size, className })} {...props} />
+    <button
+      className={cn(buttonVariants({ variant, size }), className)}
+      {...props}
+    />
   );
 }
 ```
 
-## Component Composition
+## Component Hierarchy
 
-Build complex components from primitives:
-
-| Level | Examples | Purpose |
+| Layer | Examples | Purpose |
 |-------|----------|---------|
-| Tokens | Colors, spacing, typography | Foundation |
-| Primitives | Button, Input, Badge | Building blocks |
-| Patterns | Card, Modal, Dropdown | Common UI patterns |
-| Templates | PageHeader, Sidebar | Layout structures |
+| **Tokens** | `--color-primary`, `--radius-lg` | Theme & brand foundation |
+| **Primitives** | `Button`, `Input`, `Badge` | Accessible building blocks |
+| **Patterns** | `DataTable`, `FilterBar`, `Modal` | Reusable feature workflows |
+| **App Zones** | Admin Console, Portal | Domain-specific pages |
 
-## Documentation is Key
+## Package Versioning in Modern Monorepos
 
-> "A design system without documentation is just a component library."
-
-Every component should include:
-
-1. **Usage examples** - Show common use cases
-2. **Props documentation** - Explain all options
-3. **Accessibility notes** - ARIA labels, keyboard nav
-4. **Do's and Don'ts** - Guide proper usage
-
-## Versioning Strategy
-
-```json title="package.json"
+```json title="packages/ui/package.json"
 {
-  "name": "@company/design-system",
-  "version": "2.1.0",
+  "name": "@platform/ui",
+  "version": "2.4.0",
   "peerDependencies": {
-    "react": "^18.0.0",
-    "tailwindcss": "^3.0.0"
+    "react": "^19.0.0",
+    "tailwindcss": "^4.0.0"
   }
 }
 ```
 
-Use semantic versioning:
-- **Major**: Breaking changes
-- **Minor**: New features (backward compatible)
-- **Patch**: Bug fixes
-
-## Conclusion
-
-Building a design system is an investment that pays dividends in:
-
-- Developer productivity
-- Design consistency
-- User experience
-- Team collaboration
-
-Start small, iterate often, and document everything.
+Start small with tokens, buttons, inputs, and dialogs—extract shared patterns only when two apps genuinely need the same behavior.

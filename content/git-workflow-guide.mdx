@@ -1,38 +1,51 @@
 ---
 title: "Git Workflow Guide: From Chaos to Clarity"
 publishedAt: "2024-12-10"
-updatedAt: "2024-12-10"
-author: "John Doe"
-summary: "Master Git workflows that keep your team productive and your codebase healthy."
+updatedAt: "2026-12-08"
+author: "Samnang Chan"
+summary: "Practical Git workflows for multi-service repositories: short-lived feature branches, Conventional Commits, focused PR reviews, and CI guardrails."
 image: "https://images.unsplash.com/photo-1556075798-4825dfaaf498?w=800&h=192&fit=crop"
+category: "Engineering"
+tags: ["Git", "GitHub", "CI/CD", "Workflow", "Code Review"]
+difficulty: "Beginner"
+readingTime: "5 min read"
+relatedSlugs:
+  - "understanding-spring-boot-microservices"
+  - "testing-react-apps"
+  - "remote-work-productivity"
 ---
 
-# Git Workflow Guide: From Chaos to Clarity
+Git is powerful, yet teams often slow down when branch conventions, commit history, and pull requests are left undefined. Whether you maintain a Turborepo frontend or multiple Spring Boot microservices, a lightweight workflow keeps history readable and releases predictable.
 
-Git is powerful, but teams usually struggle because they don’t agree on a few basics. A simple workflow keeps history readable, reviews focused, and releases less stressful.
+```text
+main (always deployable)
+  ├── feat/gateway-rate-limiter ──► CI (build + test) ──► PR Review ──► Squash & Merge
+  └── fix/kafka-retry-backoff   ──► CI (build + test) ──► PR Review ──► Squash & Merge
+```
 
-This is a lightweight guide you can adopt in a day and iterate on later.
+## A Simple Team Branching Model
 
-## A simple team workflow
+- **Keep `main` always green**: Every commit on `main` should build and pass tests.
+- **Short-lived branches**: Branch from `main` using descriptive prefixes (`feat/`, `fix/`, `refactor/`, `docs/`) and merge within 1–3 days.
+- **Rebase or merge `main` often**: Resolving small conflicts early avoids painful 40-file merge conflicts on release day.
 
-- Branch from `main` for every change.
-- Keep branches small and short-lived.
-- Open a pull request early and ask for review.
-- Merge back to `main` once tests pass.
+## Conventional Commits for Clear Changelogs
 
-## Commit message tips
+Consistent commit prefixes make release notes and debugging (`git log --oneline`) effortless:
 
-- Start with a clear verb (“add”, “fix”, “remove”, “refactor”).
-- Keep the first line short and specific.
-- Prefer multiple small commits over one giant “WIP”.
+```bash title="terminal"
+git checkout -b feat/order-circuit-breaker
+git commit -m "feat(order-service): add Resilience4j circuit breaker for payment client"
+git commit -m "test(order-service): verify fallback response on payment timeout"
+```
 
-## PR checklist
+Common types: `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `chore`.
 
-1. Explain what changed and why.
-2. Link the issue or describe the user impact.
-3. Add tests (or explain why not).
-4. Keep the diff small enough to review quickly.
+## Pull Request Checklist for Microservices
 
-## Wrap-up
-
-The goal isn’t “perfect Git” — it’s fewer surprises and faster collaboration. Start simple, write down the rules, and improve them as your team grows.
+1. **Explain *why*, not just *what***: Link the ticket and call out schema or API contract changes.
+2. **Backward-compatible migrations**: Make Flyway/Liquibase DB migrations additive (`ADD COLUMN` nullable first) before deploying code that reads them.
+3. **Verify locally before pushing**:
+   - Backend: `./mvnw test` or `./gradlew test`
+   - Frontend: `npm run lint && npx tsc --noEmit`
+4. **Keep diffs focused**: Split unrelated formatting cleanups into their own commit so reviewers spot real logic bugs faster.

@@ -1,0 +1,158 @@
+---
+title: "Understanding Spring Boot Microservices Architecture"
+publishedAt: "2026-04-12"
+updatedAt: "2026-04-12"
+author: "Samnang Chan"
+summary: "Learn service decomposition, independent deployment, Netflix Eureka service discovery, Spring Cloud Config Server, database-per-service isolation, and Docker Compose orchestration."
+image: "/blog/spring-boot-microservices-architecture.jpg"
+category: "Microservices"
+tags: ["Spring Boot", "Microservices", "Architecture", "Eureka", "Config Server", "Docker"]
+difficulty: "Intermediate"
+readingTime: "9 min read"
+series: "Spring Microservices Architecture"
+seriesOrder: 1
+relatedSlugs:
+  - "api-gateway-pattern-microservices"
+  - "event-driven-architecture-spring-boot-kafka"
+  - "clean-architecture-and-ddd"
+---
+
+When a monolithic Spring Boot application grows across multiple teams and domains, a small change in billing can accidentally delay a release for authentication or reporting. **Microservices architecture** solves this by splitting a system around business capabilities so each service can be built, deployed, and scaled independently.
+
+<MediaContainer
+  src="/blog/spring-boot-microservices-architecture.jpg"
+  alt="Spring Boot Microservices Architecture showing clients, API Gateway, Spring Boot services, Config Server, Service Registry, Circuit Breaker, Metrics, Databases, and Message Brokers"
+  fit="contain"
+  caption="End-to-end Spring Boot microservices topology: edge routing, discovery, centralized config, and isolated persistence."
+/>
+
+## Monolithic vs. Microservices Architecture
+
+Before breaking apart a codebase, weigh operational complexity against team autonomy. A modular monolith is often the right starting point; microservices pay off when release cadence, scaling profiles, or fault isolation diverge across domains.
+
+| Dimension | Modular Monolith | Spring Boot Microservices |
+|-----------|------------------|---------------------------|
+| **Deployment Unit** | Single JAR/WAR | Independent JAR/container per bounded context |
+| **Scaling** | Scale the entire app together | Scale hot paths (e.g., Auth or Search) independently |
+| **Data Ownership** | Shared relational schema | **Database-per-service** (no cross-service joins) |
+| **Failure Blast Radius** | Shared JVM memory and thread pools | Isolated per service with timeouts & circuit breakers |
+| **Operational Overhead** | Low (1 pipeline, 1 log stream) | Higher (service discovery, tracing, distributed configs) |
+
+## Service Decomposition & Database-per-Service
+
+Decompose by **business domain**, not technical layers. For a developer SaaS platform like an API gateway and IAM control plane, a natural split looks like:
+
+```text
+Clients (Web / Mobile / CLI)
+         │
+         ▼
+  ┌──────────────┐
+  │ API Gateway  │  ──► Routing, JWT validation, Rate limiting
+  └──────┬───────┘
+         ├───────────────────┬───────────────────┐
+         ▼                   ▼                   ▼
+┌─────────────────┐ ┌─────────────────┐ ┌─────────────────┐
+│  Identity Svc   │ │   Route Svc     │ │  Billing Svc    │
+│ (Keycloak/Auth) │ │ (Gateway Rules) │ │ (Usage/Plans)   │
+└────────┬────────┘ └────────┬────────┘ └────────┬────────┘
+         ▼                   ▼                   ▼
+  [PostgreSQL]        [PostgreSQL]         [PostgreSQL]
+```
+
+Each service owns its schema exclusively. Instead of joining across `identity_db.users` and `billing_db.subscriptions`, services communicate over versioned APIs or asynchronous domain events.
+
+## Service Discovery with Netflix Eureka
+
+In containerized environments, service instances scale up and down with ephemeral IP addresses. **Netflix Eureka** provides a dynamic service registry where each Spring Boot service registers on startup and heartbeats periodically.
+
+```java title="DiscoveryServerApplication.java"
+@SpringBootApplication
+@EnableEurekaServer
+public class DiscoveryServerApplication {
+    public static void main(String[] args) {
+        SpringApplication.run(DiscoveryServerApplication.class, args);
+    }
+}
+```
+
+Client services register with Eureka and resolve peers by logical service name (`lb://route-service`) instead of hardcoded hostnames:
+
+```yaml title="application.yml (Service Client)"
+spring:
+  application:
+    name: billing-service
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://discovery-server:8761/eureka/
+  instance:
+    prefer-ip-address: true
+```
+
+## Centralized Configuration with Spring Cloud Config
+
+Managing `application.yml` files separately inside 10 repositories causes configuration drift. **Spring Cloud Config Server** centralizes environment properties in Git or Vault and serves them at boot (or refreshes them via `/actuator/refresh`).
+
+```java title="ConfigServerApplication.java"
+@SpringBootApplication
+@EnableConfigServer
+public class ConfigServerApplication {
+    public static void main(String[] args) {
+        SpringApplication.run(ConfigServerApplication.class, args);
+    }
+}
+```
+
+```yaml title="application.yml (Microservice importing Config Server)"
+spring:
+  application:
+    name: order-service
+  config:
+    import: "optional:configserver:http://config-server:8888"
+```
+
+## Local Orchestration with Docker Compose
+
+A practical microservices stack runs databases, broker, discovery, config server, and domain services together in a reproducible `compose.yaml` network:
+
+```yaml title="compose.yaml"
+services:
+  discovery-server:
+    build: ./discovery-server
+    ports: ["8761:8761"]
+
+  config-server:
+    build: ./config-server
+    ports: ["8888:8888"]
+    depends_on: [discovery-server]
+
+  postgres-orders:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: orders_db
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: secret
+    volumes:
+      - orders_data:/var/lib/postgresql/data
+
+  order-service:
+    build: ./order-service
+    environment:
+      SPRING_CONFIG_IMPORT: configserver:http://config-server:8888
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-server:8761/eureka/
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres-orders:5432/orders_db
+    depends_on: [config-server, postgres-orders]
+
+volumes:
+  orders_data:
+```
+
+## Real-World Checklist Before Splitting a Service
+
+1. **Clear bounded context**: Can you explain what data this service owns in one sentence?
+2. **Independent release cadence**: Does this module actually deploy on a different schedule or scaling profile?
+3. **Contract discipline**: Are REST DTOs and Kafka events versioned so downstream consumers never break?
+4. **Health probes**: Expose `/actuator/health/readiness` and `/actuator/health/liveness` for orchestrator rollouts.
+
+In **Part 2** of this series, we place **Spring Cloud Gateway** in front of these services to centralize routing, JWT/OAuth2 verification, and distributed rate limiting.

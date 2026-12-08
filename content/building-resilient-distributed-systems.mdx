@@ -1,0 +1,143 @@
+---
+title: "Building Resilient Distributed Systems: Resilience4j & Observability"
+publishedAt: "2026-06-15"
+updatedAt: "2026-06-15"
+author: "Samnang Chan"
+summary: "Prevent cascading failures across microservices using WebClient, Resilience4j circuit breakers, retries, timeouts, and full observability with Micrometer, Prometheus, Grafana, and tracing."
+image: "/blog/logging-tracing-metrics.jpg"
+category: "Distributed Systems"
+tags: ["Resilience4j", "Distributed Systems", "WebClient", "Prometheus", "Grafana", "Observability"]
+difficulty: "Advanced"
+readingTime: "10 min read"
+series: "Spring Microservices Architecture"
+seriesOrder: 4
+relatedSlugs:
+  - "api-gateway-pattern-microservices"
+  - "event-driven-architecture-spring-boot-kafka"
+  - "understanding-spring-boot-microservices"
+---
+
+In a distributed system, **partial failure is guaranteed**. A slow downstream service can exhaust caller thread pools within seconds and cascade across the entire platform unless every remote call has strict **timeouts, circuit breakers, and observability**.
+
+<MediaContainer
+  src="/blog/logging-tracing-metrics.jpg"
+  alt="The three pillars of observability: Metrics with Prometheus and Grafana, Logging with ELK, and Distributed Tracing with OpenTelemetry"
+  fit="contain"
+  caption="Combining Metrics, Logging, and Tracing turns opaque microservices failures into diagnosable timelines."
+/>
+
+## Inter-Service Communication with WebClient
+
+When calling internal HTTP services from Spring Boot, never leave default infinite timeouts enabled. Configure explicit connect, read, and response timeouts on `WebClient`:
+
+```java title="WebClientConfig.java"
+@Configuration
+public class WebClientConfig {
+
+    @Bean
+    @LoadBalanced
+    public WebClient.Builder loadBalancedWebClientBuilder() {
+        HttpClient httpClient = HttpClient.create()
+            .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, 2000)
+            .responseTimeout(Duration.ofSeconds(3));
+
+        return WebClient.builder()
+            .clientConnector(new ReactorClientHttpConnector(httpClient));
+    }
+}
+```
+
+## Fault Tolerance with Resilience4j
+
+**Resilience4j** wraps remote calls with composable protection layers:
+
+```text
+Request ─► [RateLimiter] ─► [CircuitBreaker] ─► [TimeLimiter] ─► [Retry] ─► Downstream Call
+                                 │ (Open)
+                                 ▼
+                           Fallback Response
+```
+
+- **Circuit Breaker**: Trips to `OPEN` when failure rate exceeds a threshold (e.g., 50% of the last 20 calls), failing fast instead of piling up threads.
+- **Retry with Exponential Backoff**: Retries only transient errors (`503`, timeouts)—never retry non-idempotent `POST` payments without an idempotency key!
+- **TimeLimiter & Bulkhead**: Caps execution duration and isolates concurrency per downstream dependency.
+
+```yaml title="application.yml (Resilience4j)"
+resilience4j:
+  circuitbreaker:
+    instances:
+      paymentClient:
+        slidingWindowType: COUNT_BASED
+        slidingWindowSize: 20
+        minimumNumberOfCalls: 10
+        failureRateThreshold: 50
+        waitDurationInOpenState: 15s
+        permittedNumberOfCallsInHalfOpenState: 3
+  retry:
+    instances:
+      paymentClient:
+        maxAttempts: 3
+        waitDuration: 300ms
+        enableExponentialBackoff: true
+        exponentialBackoffMultiplier: 2
+        retryExceptions:
+          - java.io.IOException
+          - java.util.concurrent.TimeoutException
+  timelimiter:
+    instances:
+      paymentClient:
+        timeoutDuration: 3s
+```
+
+```java title="PaymentGatewayClient.java"
+@Service
+@RequiredArgsConstructor
+public class PaymentGatewayClient {
+
+    private final WebClient.Builder webClientBuilder;
+
+    @CircuitBreaker(name = "paymentClient", fallbackMethod = "paymentFallback")
+    @Retry(name = "paymentClient")
+    public Mono<PaymentStatus> fetchStatus(String paymentId) {
+        return webClientBuilder.build()
+            .get()
+            .uri("http://payment-service/internal/payments/{id}", paymentId)
+            .retrieve()
+            .bodyToMono(PaymentStatus.class);
+    }
+
+    private Mono<PaymentStatus> paymentFallback(String paymentId, Throwable ex) {
+        return Mono.just(PaymentStatus.pendingFallback(paymentId, ex.getMessage()));
+    }
+}
+```
+
+## Observability: Micrometer, Prometheus, Grafana & Tracing
+
+Resilience without visibility is guesswork. Spring Boot 3+ uses **Micrometer Observation** as a unified instrumentation API that emits both **metrics** (for Prometheus/Grafana) and **distributed traces** (via OpenTelemetry / Zipkin):
+
+```yaml title="application.yml (Observability)"
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  metrics:
+    tags:
+      application: ${spring.application.name}
+  tracing:
+    sampling:
+      probability: 1.0 # Lower to 0.1 in high-throughput production
+  otlp:
+    tracing:
+      endpoint: http://otel-collector:4318/v1/traces
+```
+
+Include `traceId` and `spanId` in structured JSON logs so any slow HTTP request in Grafana immediately correlates to the exact log lines across every microservice involved.
+
+### Essential Alerts to Configure First
+
+1. **Circuit breaker state transitions** (`resilience4j_circuitbreaker_state == OPEN`)
+2. **5xx error rate & P99 latency** per gateway route (`http_server_requests_seconds`)
+3. **Kafka consumer lag** approaching SLA thresholds
+4. **JVM heap / GC pause spikes** or HikariCP connection pool exhaustion

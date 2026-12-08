@@ -1,36 +1,71 @@
 ---
 title: "Testing React Applications: A Practical Guide"
 publishedAt: "2024-12-14"
-updatedAt: "2024-12-14"
-author: "John Doe"
-summary: "From unit tests to E2E—learn how to build confidence in your React applications with comprehensive testing."
+updatedAt: "2026-12-08"
+author: "Samnang Chan"
+summary: "Build high-signal test suites for React 19 and Next.js using Vitest, React Testing Library, and MSW to verify real user flows against backend API contracts."
 image: "https://images.unsplash.com/photo-1516116216624-53e697fedbea?w=800&h=192&fit=crop"
+category: "Frontend"
+tags: ["Testing", "React 19", "Vitest", "MSW", "Frontend"]
+difficulty: "Beginner"
+readingTime: "6 min read"
+relatedSlugs:
+  - "typescript-best-practices"
+  - "building-design-systems"
+  - "api-design-principles"
 ---
 
-# Testing React Applications: A Practical Guide
+Tests are your safety net—they let you refactor components and upgrade dependencies with confidence. The goal isn't chasing 100% coverage metrics; it's <mark>confidence in the critical user flows</mark>.
 
-Tests are your safety net — they let you refactor with confidence and ship changes without fear. The goal is not “as many tests as possible”; it’s <mark>confidence in the critical paths</mark>.
+```text
+         / \         E2E (Playwright: Login, Checkout happy path)
+        /---\
+       /-----\       Integration (Vitest + RTL + MSW mocking Spring Boot JSON)
+      /-------\
+     /---------\     Unit (Pure TypeScript formatters, reducers, Zod schemas)
+```
 
-If your test suite feels slow or fragile, it usually means you’re testing the wrong thing. In practice, you can ignore a lot of “perfect coverage” advice and focus on a few high-signal habits.
+## High-Signal Testing Habits
 
-## What to test (a simple rule)
+- **Test behavior, not implementation**: Query by accessible roles and labels (`getByRole`, `getByLabelText`) instead of internal CSS classes or component state.
+- **Mock at the network boundary with MSW**: Intercept `fetch` calls with Mock Service Worker using realistic Spring Boot `PageResponse` and `ProblemDetail` payloads rather than mocking hooks directly.
+- **Keep E2E tests lean**: Reserve Playwright for critical end-to-end journeys (authentication, form submission, payment confirmation).
 
-- **Unit tests**: small, fast checks for logic and pure functions.
-- **Integration tests**: components + data + user flows (most value per test).
-- **E2E tests**: a few happy-path checks across the whole app.
+## Practical Vitest + RTL + MSW Example
 
-## High-signal testing habits
+```tsx title="OrderLookup.test.tsx"
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { setupServer } from "msw/node";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { OrderLookup } from "./OrderLookup";
 
-- Prefer user-facing assertions (what the user sees/does).
-- Use accessible queries first (roles, labels).
-- Mock at the boundary (network) instead of mocking implementation details.
+const server = setupServer(
+  http.get("/api/v1/orders/ord-101", () =>
+    HttpResponse.json({ id: "ord-101", status: "CONFIRMED", total: 49.5 })
+  )
+);
 
-## Things to avoid
+beforeAll(() => server.listen());
+afterEach(() => server.resetHandlers());
+afterAll(() => server.close());
 
-- ~~Testing internal component state~~ when behavior is what matters.
-- ~~Sprinkling test IDs everywhere~~ as a first choice.
-- Overusing snapshots that fail for harmless UI changes.
+describe("OrderLookup", () => {
+  it("renders order status returned by the API", async () => {
+    const user = userEvent.setup();
+    render(<OrderLookup />);
 
-## Wrap-up
+    await user.type(screen.getByLabelText(/order id/i), "ord-101");
+    await user.click(screen.getByRole("button", { name: /search/i }));
 
-Start small: one integration test for your most important flow, then add unit tests for tricky logic. Over time, your tests become living documentation that helps you move faster.
+    expect(await screen.findByText(/confirmed/i)).toBeInTheDocument();
+  });
+});
+```
+
+## Anti-Patterns to Avoid
+
+- ~~Testing internal component state~~ instead of what appears on screen.
+- ~~Overusing giant snapshot files~~ that break on harmless Tailwind class tweaks.
+- ~~Skipping error states~~—always verify how your UI renders a `401` or `503` response from the gateway.

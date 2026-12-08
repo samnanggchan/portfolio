@@ -8,6 +8,14 @@ type CodeProps = ComponentProps<"code"> & {
 
 export const mdxComponents = {
   MediaContainer,
+  img: ({ alt = "", className = "", ...props }: ComponentProps<"img">) => (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      alt={alt}
+      className={`my-6 w-full rounded-lg border border-border bg-muted/20 object-contain ${className}`}
+      {...props}
+    />
+  ),
   pre: (props: ComponentProps<"pre">) => <CodeBlock {...props} />,
   hr: (props: ComponentProps<"hr">) => (
     <div className="my-10 flex w-full items-center" {...props}>
@@ -46,4 +54,3 @@ export const mdxComponents = {
     );
   },
 } as const;
-

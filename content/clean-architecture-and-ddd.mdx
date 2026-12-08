@@ -1,0 +1,127 @@
+---
+title: "Clean Architecture and Domain-Driven Design in Spring Boot"
+publishedAt: "2026-07-08"
+updatedAt: "2026-07-08"
+author: "Samnang Chan"
+summary: "Structure maintainable Spring Boot services with Hexagonal Architecture, bounded contexts, domain entities, use cases, repository ports, and SOLID dependency rules."
+image: "/blog/hexagonal-clean-architecture.jpg"
+category: "Architecture"
+tags: ["Clean Architecture", "DDD", "Hexagonal Architecture", "SOLID", "Spring Boot"]
+difficulty: "Intermediate"
+readingTime: "8 min read"
+series: "Spring Microservices Architecture"
+seriesOrder: 5
+relatedSlugs:
+  - "understanding-spring-boot-microservices"
+  - "change-data-capture-with-kafka"
+  - "typescript-best-practices"
+---
+
+Many Spring Boot projects start fast with `@Entity` models passed straight from `@RestController` to `JpaRepository`, then grind to a halt once business rules multiply. **Hexagonal (Clean) Architecture** paired with **Domain-Driven Design (DDD)** keeps core business logic isolated from web frameworks, databases, and message brokers.
+
+<MediaContainer
+  src="/blog/hexagonal-clean-architecture.jpg"
+  alt="Hexagonal Architecture diagram showing Interface Layer, Business Layer, and Infrastructure Layer with dependencies pointing inward"
+  fit="contain"
+  caption="Dependencies point strictly inward: HTTP controllers and database adapters depend on domain ports, never the reverse."
+/>
+
+## Bounded Contexts First
+
+In DDD, a **Bounded Context** defines a clear boundary where a domain model has one unambiguous meaning. For example, a `User` in an **Identity Context** carries credentials and roles, whereas a `Subscriber` in a **Billing Context** carries plan limits and invoices. Splitting microservices along bounded contexts prevents shared-model coupling.
+
+## Package Layout for a Hexagonal Spring Boot Service
+
+```text
+com.example.order
+├── domain
+│   ├── model        # Pure Java aggregates, entities, value objects
+│   ├── event        # Domain events (OrderConfirmedEvent)
+│   └── port
+│       ├── in       # Use case interfaces (PlaceOrderUseCase)
+│       └── out      # Driven ports (OrderRepositoryPort, PaymentPort)
+├── application
+│   └── service      # Use case implementations orchestrating domain rules
+└── infrastructure
+    ├── adapter
+    │   ├── in.web   # REST controllers & request/response DTOs
+    │   ├── out.jpa  # JPA entities, Spring Data repos, mappers
+    │   └── out.kafka# Kafka event publisher adapter
+    └── config       # Spring wiring (@Bean configuration)
+```
+
+Notice that `domain` has **zero Spring or JPA annotations**. You can unit test complex invariant rules in milliseconds with plain JUnit 5—no Docker container or Spring context needed.
+
+## Domain Model & Value Objects
+
+Enforce invariants inside the aggregate rather than scattering `if` checks across controllers and services:
+
+```java title="Money.java & Order.java"
+public record Money(BigDecimal amount, Currency currency) {
+    public Money {
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) < 0) {
+            throw new IllegalArgumentException("Amount must be non-negative");
+        }
+    }
+
+    public Money add(Money other) {
+        if (!this.currency.equals(other.currency)) {
+            throw new IllegalArgumentException("Currency mismatch");
+        }
+        return new Money(this.amount.add(other.amount), this.currency);
+    }
+}
+
+public class Order {
+    private final OrderId id;
+    private OrderStatus status;
+    private final List<OrderLine> lines;
+
+    public void confirm() {
+        if (lines.isEmpty()) {
+            throw new IllegalStateException("Cannot confirm an empty order");
+        }
+        if (this.status != OrderStatus.DRAFT) {
+            throw new IllegalStateException("Only DRAFT orders can be confirmed");
+        }
+        this.status = OrderStatus.CONFIRMED;
+    }
+}
+```
+
+## Ports & Adapters in Practice
+
+Define a driven **output port** in the domain layer, then implement it in `infrastructure` with Spring Data JPA:
+
+```java title="OrderRepositoryPort.java (Domain Port)"
+public interface OrderRepositoryPort {
+    Order save(Order order);
+    Optional<Order> findById(OrderId id);
+}
+```
+
+```java title="JpaOrderRepositoryAdapter.java (Infrastructure Adapter)"
+@Repository
+@RequiredArgsConstructor
+public class JpaOrderRepositoryAdapter implements OrderRepositoryPort {
+
+    private final SpringDataOrderRepository jpaRepo;
+    private final OrderPersistenceMapper mapper;
+
+    @Override
+    public Order save(Order order) {
+        OrderJpaEntity saved = jpaRepo.save(mapper.toEntity(order));
+        return mapper.toDomain(saved);
+    }
+
+    @Override
+    public Optional<Order> findById(OrderId id) {
+        return jpaRepo.findById(id.value()).map(mapper::toDomain);
+    }
+}
+```
+
+## When to Use Full Hexagonal Architecture
+
+- **Use it** on core domain services with rich business rules, long lifespans, or multiple entrypoints (REST + Kafka + gRPC).
+- **Keep it lighter** on simple CRUD admin services where domain rules are minimal—over-engineering simple lookup tables adds unnecessary boilerplate.

@@ -1,56 +1,89 @@
 ---
-title: "10 Next.js Performance Tips for Production Apps"
+title: "Next.js App Router Performance Tips for Production Apps"
 publishedAt: "2024-12-05"
-updatedAt: "2024-12-05"
-author: "John Doe"
-summary: "Practical optimization techniques to make your Next.js applications blazing fast in production."
+updatedAt: "2026-12-08"
+author: "Samnang Chan"
+summary: "Battle-tested Next.js 15/16 App Router optimizations: Server Components, granular fetch caching, image LCP tuning, streaming Suspense, and bundle hygiene."
 image: "https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=800&h=192&fit=crop"
+category: "Frontend"
+tags: ["Next.js", "React", "Performance", "App Router", "Caching"]
+difficulty: "Intermediate"
+readingTime: "6 min read"
+relatedSlugs:
+  - "typescript-best-practices"
+  - "building-design-systems"
+  - "api-gateway-pattern-microservices"
 ---
 
-Performance isn't optional—it's a feature. Here are battle-tested tips for optimizing Next.js apps.
+Performance isn't an afterthought—it directly impacts conversion, SEO, and perceived reliability. When your Next.js App Router frontend talks to backend microservices, combining Server Components, smart caching, and streaming keeps pages fast under load.
 
-# 2. Optimize Images
+```text
+Browser ──► Next.js Edge / Server Component
+                ├── Static / Revalidated Cache (ISR) ──► Instant HTML
+                └── Dynamic API Call (Spring Gateway) ──► Streaming <Suspense> Shell
+```
 
-Always use `next/image`
+## 1. Keep Components on the Server by Default
 
-```tsx
-import Image from 'next/image';
+Every `'use client'` boundary ships JavaScript to the browser. Fetch data in **Server Components** directly (keeping internal backend URLs and tokens off the client) and push `'use client'` down to small interactive leaves like forms, filters, or modals.
 
-export function Hero() {
+## 2. Optimize Images for Core Web Vitals (LCP)
+
+Always size images explicitly and mark above-the-fold hero media with `priority` so the browser preloads it immediately:
+
+```tsx title="HeroBanner.tsx"
+import Image from "next/image";
+
+export function HeroBanner() {
   return (
     <Image
-      src="/hero.jpg"
-      alt="Hero image"
+      src="/hero.png"
+      alt="Platform architecture overview"
       width={1200}
-      height={600}
-      priority // Load immediately for LCP
-      placeholder="blur"
-      blurDataURL="data:image/jpeg;base64,..."
+      height={630}
+      priority
+      sizes="(max-width: 768px) 100vw, 800px"
+      className="rounded-xl object-cover"
     />
   );
 }
 ```
 
+## 3. Stream Slow Backend Calls with `<Suspense>`
 
-## 4. Implement Proper Caching
+Don't block the entire initial HTML response waiting on a slow microservice query. Wrap independent data blocks in `<Suspense>` so navigation feels instant:
 
-| Strategy | Use Case | TTL |
-|----------|----------|-----|
-| `force-cache` | Static data | Forever |
-| `revalidate: 3600` | Semi-static | 1 hour |
-| `revalidate: 60` | Frequently updated | 1 minute |
-| `no-store` | Real-time data | Never cache |
+```tsx title="DashboardPage.tsx"
+import { Suspense } from "react";
 
-## 5. Minimize Client Components
+export default function DashboardPage() {
+  return (
+    <main className="grid gap-6">
+      <DashboardHeader />
+      <Suspense fallback={<MetricsSkeleton />}>
+        <ServiceHealthMetrics />
+      </Suspense>
+    </main>
+  );
+}
+```
 
-Every `'use client'` directive adds to your JavaScript bundle. Keep client components small and focused:
+## 4. Choose the Right Caching Strategy
 
-## 6. Bundle Analysis
+| Strategy | Use Case | Behavior |
+|----------|----------|----------|
+| `cache: "force-cache"` | Docs, marketing pages | Cached until rebuild |
+| `next: { revalidate: 3600 }` | Course catalogs, blog lists | Stale-while-revalidate every hour |
+| `next: { tags: ["orders"] }` | Event-driven invalidation | Purge cleanly via `revalidateTag("orders")` |
+| `cache: "no-store"` | Auth sessions, live balances | Fresh per request |
+
+## 5. Audit Client Bundles Regularly
+
+Watch out for importing full icon packs, heavy syntax highlighters, or chart libraries into client components:
 
 ```bash title="terminal"
-# Install analyzer
-npm install @next/bundle-analyzer
-
-# Run analysis
-ANALYZE=true npm run build
+# Inspect client bundle sizes in Next.js
+npx @next/bundle-analyzer
 ```
+
+Prefer server-side rendering for heavy formatting (Markdown/MDX, Shiki syntax highlighting) or lazy-load heavy interactive widgets with `next/dynamic`.

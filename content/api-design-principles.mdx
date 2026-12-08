@@ -1,33 +1,93 @@
 ---
 title: "REST API Design Principles That Stand the Test of Time"
 publishedAt: "2024-12-12"
-updatedAt: "2024-12-12"
-author: "John Doe"
-summary: "Learn how to design APIs that developers love to use and are easy to maintain."
+updatedAt: "2026-12-08"
+author: "Samnang Chan"
+summary: "Design predictable, versioned REST APIs with clean resource modeling, Spring Boot ProblemDetail error contracts, pagination, and gateway-friendly semantics."
 image: "https://images.unsplash.com/photo-1558494949-ef010cbdcc31?w=800&h=192&fit=crop"
+category: "Backend"
+tags: ["REST API", "Spring Boot", "Java", "API Design", "Architecture"]
+difficulty: "Intermediate"
+readingTime: "6 min read"
+relatedSlugs:
+  - "api-gateway-pattern-microservices"
+  - "understanding-spring-boot-microservices"
+  - "typescript-best-practices"
 ---
 
-# REST API Design Principles That Stand the Test of Time
+Great APIs feel boring in the best way: predictable, consistent, and easy to reason about. When your backend powers a Next.js frontend, mobile clients, and external developers through an API Gateway, clean HTTP contracts prevent breaking changes and reduce support overhead.
 
-Great APIs feel boring in the best way: predictable, consistent, and easy to reason about. When the surface area is simple, teams ship faster and clients break less often.
+```text
+Client (Next.js / Mobile)
+   │  GET /api/v1/orders?page=0&size=20
+   ▼
+API Gateway ──► JWT Auth & Rate Limit ──► Spring Boot Controller
+                                                │
+                 200 OK (PagedResponse<T>) ◄────┼──── 422 / 400 (RFC 9457 ProblemDetail)
+```
 
-This is a lightweight checklist you can keep in mind while designing new endpoints or reviewing an existing API.
+## Core Resource & Versioning Principles
 
-## Core principles
+- **Model nouns, not verbs**: Prefer `POST /api/v1/orders/{id}/cancellations` or `PATCH /api/v1/orders/{id}` over `/cancelOrder`.
+- **Use consistent HTTP semantics**: `GET` is safe/idempotent, `PUT` replaces, `PATCH` updates partially, and `POST` creates or triggers non-idempotent actions.
+- **Explicit error envelopes**: Standardize errors using **RFC 9457 (`ProblemDetail`)** built into Spring Boot 3+ so frontend clients never guess error shapes.
 
-- Use clear, consistent **resource names** (think nouns).
-- Keep behavior aligned with **HTTP semantics** (read vs write).
-- Return **consistent response shapes** so clients don’t guess.
-- Prefer **sane defaults** with optional query parameters for filtering/sorting.
+## Practical Spring Boot 3 REST Example
 
-## A simple checklist
+Here is a clean, production-ready endpoint using Java 21 records, Jakarta Validation, and `ProblemDetail`:
 
-1. Pick stable resource paths (plural nouns are a common convention).
-2. Use a small set of status codes consistently.
-3. Document pagination and what “next/previous” means.
-4. Be explicit about authentication and authorization requirements.
-5. Add brief examples in docs for the “happy path” and common errors.
+```java title="OrderController.java"
+@RestController
+@RequestMapping("/api/v1/orders")
+@RequiredArgsConstructor
+public class OrderController {
 
-## Wrap-up
+    private final OrderService orderService;
 
-If you optimize for consistency first, your API will be easier to document, easier to test, and easier for others to adopt.
+    @GetMapping
+    public PageResponse<OrderSummaryDto> listOrders(
+        @RequestParam(defaultValue = "0") @Min(0) int page,
+        @RequestParam(defaultValue = "20") @Range(min = 1, max = 100) int size
+    ) {
+        return PageResponse.from(orderService.findOrders(PageRequest.of(page, size)));
+    }
+
+    @PostMapping
+    public ResponseEntity<OrderSummaryDto> createOrder(
+        @Valid @RequestBody CreateOrderRequest request,
+        UriComponentsBuilder uriBuilder
+    ) {
+        OrderSummaryDto created = orderService.create(request);
+        URI location = uriBuilder.path("/api/v1/orders/{id}")
+            .buildAndExpand(created.id())
+            .toUri();
+        return ResponseEntity.created(location).body(created);
+    }
+}
+```
+
+And handle validation failures consistently in one `@RestControllerAdvice`:
+
+```java title="GlobalExceptionHandler.java"
+@RestControllerAdvice
+public class GlobalExceptionHandler {
+
+    @ExceptionHandler(ResourceNotFoundException.class)
+    public ProblemDetail handleNotFound(ResourceNotFoundException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+            HttpStatus.NOT_FOUND,
+            ex.getMessage()
+        );
+        problem.setTitle("Resource Not Found");
+        problem.setProperty("timestamp", Instant.now());
+        return problem;
+    }
+}
+```
+
+## Production API Checklist
+
+1. **Paginate every collection endpoint** with bounded `size` (never allow unbounded `SELECT *`).
+2. **Support `Idempotency-Key` headers** on payment or checkout `POST` endpoints so client retries never double-charge.
+3. **Document with OpenAPI 3 (`springdoc-openapi`)** directly from DTO records so frontend TypeScript types stay in sync.
+4. **Enforce authentication and rate limits at the API Gateway**, keeping domain controllers focused on business validation.
