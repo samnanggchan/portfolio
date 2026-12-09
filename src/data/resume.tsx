@@ -88,7 +88,7 @@ export const DATA = {
     { href: "/blog", icon: NotebookIcon, label: "Blog" },
   ],
   contact: {
-    email: "samnanggchan@gamil.com",
+    email: "samnanggchan@gmail.com",
     tel: "+8558188255",
     social: {
       GitHub: {
@@ -111,7 +111,7 @@ export const DATA = {
       },
       email: {
         name: "Send Email",
-        url: "samnanggchan@gmail.com",
+        url: "mailto:samnanggchan@gmail.com",
         icon: Icons.email,
         navbar: false,
       },
@@ -268,59 +268,6 @@ export const DATA = {
       ],
       image: "komsan-movie.png",
       video: "Kosan-movie-demo.mp4",
-    },
-  ],
-  hackathons: [
-    {
-      title: "Hack Western 5",
-      dates: "November 23rd - 25th, 2018",
-      location: "London, Ontario",
-      description:
-        "Developed a mobile application which delivered bedtime stories to children using augmented reality.",
-      image: "",
-      links: [],
-    },
-    {
-      title: "Hack The North",
-      dates: "September 14th - 16th, 2018",
-      location: "Waterloo, Ontario",
-      description:
-        "Developed a mobile application which delivers university campus wide events in real time to all students.",
-      image: "",
-      links: [],
-    },
-    {
-      title: "FirstNet Public Safety Hackathon",
-      dates: "March 23rd - 24th, 2018",
-      location: "San Francisco, California",
-      description:
-        "Developed a mobile application which communicates a victim's medical data from inside an ambulance to doctors at a hospital.",
-      image: "",
-      links: [],
-    },
-    {
-      title: "DeveloperWeek Hackathon",
-      dates: "February 3rd - 4th, 2018",
-      location: "San Francisco, California",
-      description:
-        "Developed a web application which aggregates social media data regarding cryptocurrencies and predicts future prices.",
-      image: "",
-      links: [
-        {
-          title: "Github",
-          icon: <Icons.github className="h-4 w-4" />,
-          href: "https://github.com/samnanggchan",
-        },
-      ],
-    },
-    {
-      title: "HackDavis",
-      dates: "January 20th - 21st, 2018",
-      location: "Davis, California",
-      description:
-        "Developed a mobile application which allocates a daily carbon emission allowance to users to move towards a sustainable environment.",
-      image: "",
-      links: [],
     },
   ],
 } as const;
